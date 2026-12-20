@@ -1,0 +1,4 @@
+-std=c++17
+-fdeclspec
+-Wno-ignored-attributes
+-I../vendor/cpp-motion-guide/engine

@@ -1,0 +1,65 @@
+# previz
+
+Plan a shot as a **greybox** first, then let a **local video model follow it**.
+
+The idea comes from Chase AI's
+[C++ Motion Guide](https://github.com/cth9191/cpp-motion-guide) (MIT): block
+camera moves and timing with simple 3D shapes in a tiny C++ renderer, check the
+cuts, and only then spend money on video generation. That workflow uses paid
+cloud models. This repo runs it on one 8 GB GPU instead and measures whether
+the guide actually helps:
+
+```
+films/tavern/film.cpp ──► greybox (C++, CPU, seconds) ──► guide.mp4 + depth.mp4
+                                                              │
+shots.yaml prompt ──────────────► Wan 2.1 VACE 1.3B (ComfyUI) ◄┘ depth as control video
+reference prompt ─► Z-Image Turbo ─► ref.png ──────────┘        (optional look reference)
+                                                              │
+                         motion match: optical flow of the result vs the guide
+```
+
+Each run makes three variants with the same prompt and seed:
+
+| Variant | Inputs | Question it answers |
+|---|---|---|
+| `text` | prompt | What does the model do without a plan? |
+| `guide` | prompt + depth guide | Does it follow the camera move, timing and cut? |
+| `guide+ref` | prompt + depth guide + reference still | Does a still pin down the look without breaking the motion? |
+
+**Motion match** compares frame-to-frame camera motion (horizontal pan, vertical
+pan, zoom from dense optical flow) between the greybox and each result: 1 = same
+motion, 0 = unrelated. A sanity check on the ball guide: the guide against
+itself scores 1.00, against itself played backwards 0.13.
+
+## Use
+
+```sh
+uv venv && uv pip install -e .
+previz films                 # greybox films (the engine's own + films/ here)
+previz guide tavern          # render the greybox only: CPU, about 4 seconds
+previz run tavern --seed 1   # guide + 3 video variants + runs/<run>/compare.mp4
+previz results <run>
+previz status --json         # job status for a dashboard
+```
+
+Needs: clang++, ffmpeg, a running ComfyUI with Wan 2.1 VACE 1.3B
+(`wan2.1_vace_1.3B_fp16`, `umt5_xxl_fp8_e4m3fn_scaled`, `wan_2.1_vae`) and, for
+reference stills, Z-Image Turbo GGUF. The engine is cloned into `vendor/` at a
+pinned commit on first use.
+
+## Linux port of the engine
+
+The upstream repo ships launchers for Windows (Direct3D 11) and macOS (Metal).
+Its portable CPU renderer compiles as-is on Linux with
+`clang++ -fdeclspec`; `previz/greybox.py` does the build and pipes raw frames
+to FFmpeg. Passes: `guide` (shaded), `wire`, `depth` (white = near) and `ids`
+(flat colour per object group). The depth pass is what the video model gets.
+
+## Write a film
+
+A film is one C++ file: shots with frame counts, and a `stage(Scene&, Beat&)`
+function that places boxes, tubes and balls and sets the camera for each
+frame. See `films/tavern/film.cpp` (a traveller crosses a square to a tavern;
+wide push-in, cut to over-the-shoulder as the door opens) and the engine's
+`films/starter`. Add the shot to `shots.yaml` with a video prompt and a
+reference prompt.

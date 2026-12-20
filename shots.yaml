@@ -1,0 +1,40 @@
+# Each shot: a greybox film (films/ here or the engine's films/), the video prompt,
+# and the prompt for the reference still used by the guide+ref variant.
+# frames: max frames at 16 fps (4k+1; Wan's sweet spot is 81 = 5 s).
+
+ball:
+  film: starter
+  prompt: >-
+    Cinematic film shot. A worn orange leather ball bounces along a sunlit stone
+    colonnade in an old Mediterranean courtyard, slate-blue stone pillars behind it,
+    dusty pale flagstones. Wide shot, then a cut to a low tracking close-up that
+    follows the ball. Natural light, 35mm film look.
+  reference: >-
+    Photograph of a worn orange leather ball resting on pale dusty flagstones in front
+    of a row of slate-blue stone pillars in a sunlit Mediterranean courtyard, wide shot,
+    35mm film look.
+
+alpine:
+  film: alpine
+  prompt: >-
+    Cinematic aerial shot. A small orange and cream air racer plane banks through a
+    loop above a snowy Alpine valley at golden hour, dark pine forest below, jagged
+    peaks behind. The camera flies alongside at a steady distance. Photorealistic.
+  reference: >-
+    Photograph of a small orange and cream single-seat air racer plane flying over a
+    snowy Alpine valley at golden hour, pine forest below, jagged peaks behind,
+    shot from another plane.
+
+tavern:
+  film: tavern
+  prompt: >-
+    Cinematic fantasy film shot, late afternoon. A hooded traveller in a dark green
+    cloak with a leather satchel crosses a cobbled village square toward a
+    half-timbered medieval tavern with a hanging wooden sign and a glowing lantern.
+    Wide shot with a slow push in, then a cut to an over-the-shoulder shot as the
+    heavy wooden door swings open. Warm light, photorealistic, 35mm film.
+  reference: >-
+    Photograph of a half-timbered medieval tavern on a cobbled village square at
+    late afternoon, hanging wooden sign, glowing lantern by a heavy wooden door,
+    barrels by the wall, a hooded traveller in a dark green cloak with a leather
+    satchel, warm light, 35mm film.

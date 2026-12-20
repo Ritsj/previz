@@ -1,0 +1,13 @@
+[project]
+name = "previz"
+version = "0.1.0"
+description = "Block camera moves with a C++ greybox, then let a local video model follow it."
+requires-python = ">=3.11"
+dependencies = ["numpy", "opencv-python-headless", "pillow", "pyyaml"]
+
+[project.scripts]
+previz = "previz.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
