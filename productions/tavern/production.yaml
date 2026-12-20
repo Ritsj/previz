@@ -1,0 +1,81 @@
+# One production: script -> characters -> greybox -> storyboard -> video -> QC -> cut.
+title: The Last Room
+film: tavern-trailer          # films/<film>/film.cpp; its shots match the list below
+seed: 7
+style: >-
+  Cinematic fantasy film still, photorealistic, 35mm film, natural film grain,
+  shallow depth of field.
+
+characters:
+  traveller:
+    look: >-
+      a young woman with short dark hair, wearing a long dark green hooded wool
+      cloak and a brown leather satchel on a strap across her body, dark trousers,
+      worn leather boots
+    traits:                   # one visible item per question; the QC asks each on its own
+      - a long dark green cloak
+      - a brown leather bag or satchel
+  stranger:
+    look: >-
+      an old man with a white beard and white hair, wearing a dark red long coat
+      over a grey shirt
+    traits:
+      - white hair or a white beard
+      - a dark red coat
+
+shots:
+  - name: Square
+    characters: [traveller]
+    checks:
+      - "Is there exactly one person in the image?"
+      - "Is the person wearing a hood that covers their head?"
+    prompt: >-
+      Dusk. Wide shot of an empty cobbled village square, a half-timbered medieval
+      tavern with a hanging wooden sign and a lantern by the door. The hooded
+      traveller walks across the square toward the tavern. Slow push in.
+  - name: Doorstep
+    characters: [traveller]
+    checks:
+      - "Is there exactly one person in the image?"
+      - "Is the person wearing a hood that covers their head?"
+      - "Is the person seen from behind?"
+    prompt: >-
+      Dusk. Over-the-shoulder shot behind the hooded traveller as she reaches the
+      tavern door. The heavy wooden door swings open onto a dark, warm interior.
+  - name: Threshold
+    characters: [traveller]
+    checks:
+      - "Is there exactly one person in the image?"
+      - "Is the person standing in or near an open doorway?"
+      - "Is the person wearing a hood that covers their head?"
+    prompt: >-
+      Inside a dim tavern with wooden tables and beams, looking toward the open
+      front door. The hooded traveller stands in the doorway against the blue
+      dusk light outside, then steps in.
+  - name: Hood
+    characters: [traveller]
+    checks:
+      - "Is there exactly one person in the image?"
+      - "Is the person facing the camera?"
+    prompt: >-
+      Medium close-up inside a dim tavern lit by firelight. The traveller faces
+      the camera and pulls her hood back, revealing short dark hair.
+  - name: Stranger
+    characters: [stranger]
+    checks:
+      - "Is there exactly one person in the image?"
+      - "Is it an old man with a white beard?"
+    prompt: >-
+      Inside a dim tavern. Slow dolly toward an old man sitting alone at a corner
+      table by a stone fireplace with a fire burning. A candle on the table. He
+      raises his head and looks toward the camera.
+  - name: Map
+    characters: [stranger]
+    character_check: false     # only a hand and sleeve are in frame
+    checks:
+      - "Is there a folded paper or parchment map on the table?"
+      - "Is there at most one person in the image?"
+    prompt: >-
+      Close-up of a worn wooden tavern table lit by a candle and firelight. An old
+      hand in a dark red sleeve slides a folded parchment map across the table
+      toward the camera.

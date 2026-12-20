@@ -51,3 +51,55 @@ as a striped floor; the reference still fixed the materials.
 - **Metric caveat:** motion match uses whole-frame optical flow; flat greybox
   surfaces give weak flow, so 1.0 is not reachable. Treat it as a relative
   score between variants of the same shot.
+
+# Production test: "The Last Room", 2026-12-20
+
+A 6-shot, 23 s tavern trailer (`productions/tavern/`), run end to end with
+`previz produce tavern`: about 75 minutes on an RTX 3070 Ti, most of it the
+six Wan clips.
+
+![storyboard](docs/tavern-boards.jpg)
+
+Storyboard panels (FLUX.2 klein: greybox frame + character fronts). Panels the
+gate rejected first: s02 with the hood down, s03 with two travellers.
+
+![making-of](docs/tavern-making-of.jpg)
+
+Greybox (top) against the final clip (below) for each shot.
+
+| Shot | Motion match | Traits in frame | QC |
+|---|---|---|---|
+| s01 Square | 0.80 | no: traveller too small and dark to see | fail |
+| s02 Doorstep | 0.71 | yes | pass |
+| s03 Threshold | 0.77 | yes | pass |
+| s04 Hood | 0.25 | yes | fail: the hood never comes down |
+| s05 Stranger | 0.89 | yes | pass |
+| s06 Map | 0.86 | yes | pass |
+
+## What the gates caught, and what they got wrong
+
+- **Shot questions on one image work.** "Exactly one person?" caught the
+  doubled traveller in s03; the redraw passed.
+- **Comparing two images does not.** The first version asked qwen3-vl:8b
+  "is the person in image 1 dressed like the reference in image 2?". It
+  answered a bare "no" (no observation) for 5 of 6 turnaround views and most
+  panels, all of which match by eye. It sent good panels back for redraws and
+  was dropped.
+- **Its replacement: one question per visible trait** listed in
+  `production.yaml` ("a long dark green cloak", "a brown leather bag or
+  satchel"). Re-run on the same images: 13 of 13 board panels and 6 of 6
+  views pass, and it still fails s01, where the traveller is a few dark pixels.
+- **Motion match catches a missing action.** s04 asks for the hood to come
+  down; the clip keeps it up and scores 0.25 against 0.71–0.89 for the rest.
+  QC now fails clips below 0.5.
+- **Not caught:** the satchel switches hip between the front and back views
+  of the turnaround. Per-trait questions check that an item is there, not
+  where it is.
+
+## Verdict
+
+The pipeline holds together: script and greybox fix the layout and timing,
+the boards fix the look, and the gates stop the obvious errors before GPU
+time is spent on video. The weak link is the video model: VACE 1.3B follows
+the depth guide but drifts from the board toward a darker, game-like render.
+The next step is a larger video model on the same guides and boards.

@@ -47,6 +47,31 @@ Needs: clang++, ffmpeg, a running ComfyUI with Wan 2.1 VACE 1.3B
 reference stills, Z-Image Turbo GGUF. The engine is cloned into `vendor/` at a
 pinned commit on first use.
 
+## Productions: script to trailer
+
+`previz produce <name>` runs a whole short from `productions/<name>/`
+(`script.md` + `production.yaml`) through every step, each one checked before
+the next spends GPU time:
+
+| Step | Tool | Gate |
+|---|---|---|
+| check | yaml + film | shot names match the film, every shot fits one 5 s clip |
+| characters | Z-Image front, FLUX.2 klein 3/4, side, back | VLM: each listed trait visible in every view |
+| greybox | C++ engine | per-shot guide, depth and keyframe |
+| boards | klein edit: greybox frame + character fronts | VLM: shot questions + traits; failures redrawn with a new seed, up to 3 tries |
+| video | Wan VACE: depth guide + board as reference | |
+| qc | optical flow + VLM | motion match vs greybox; traits in middle and last frame |
+| cut | ffmpeg | `trailer.mp4`, `animatic.mp4`, `making-of.mp4`, `board.html` |
+
+The VLM judge is qwen3-vl:8b in Ollama. It only gets single-image yes/no
+questions about one visible thing ("a long dark green cloak?"): asked to
+compare two images, it answered a bare "no" almost every time.
+
+```sh
+previz produce tavern                       # all steps, about 75 min on an 8 GB GPU
+previz produce tavern --steps qc,cut        # redo some steps; finished work is kept
+```
+
 ## Linux port of the engine
 
 The upstream repo ships launchers for Windows (Direct3D 11) and macOS (Metal).

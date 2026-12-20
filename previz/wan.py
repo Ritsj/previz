@@ -66,3 +66,37 @@ def zimage(prompt, seed, width=1280, height=720, prefix="previz/ref"):
         "9": {"class_type": "VAEDecode", "inputs": {"samples": ["7", 0], "vae": ["8", 0]}},
         "10": {"class_type": "SaveImage", "inputs": {"images": ["9", 0], "filename_prefix": prefix}},
     }
+
+
+def klein_edit(prompt, refs, seed, width, height, prefix="previz/edit"):
+    """FLUX.2 klein 4B with reference images: each ref is VAE-encoded and chained as
+    ReferenceLatent on both the prompt and the zeroed negative (ComfyUI's template)."""
+    g = {
+        "1": {"class_type": "UNETLoader", "inputs": {"unet_name": "flux-2-klein-4b-fp8.safetensors", "weight_dtype": "default"}},
+        "2": {"class_type": "CLIPLoader", "inputs": {"clip_name": "qwen_3_4b_fp8_mixed.safetensors", "type": "flux2"}},
+        "3": {"class_type": "VAELoader", "inputs": {"vae_name": "flux2-vae.safetensors"}},
+        "4": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["2", 0], "text": prompt}},
+        "5": {"class_type": "ConditioningZeroOut", "inputs": {"conditioning": ["4", 0]}},
+    }
+    pos, neg = ["4", 0], ["5", 0]
+    for i, ref in enumerate(refs):
+        n = 10 + 10 * i
+        g[str(n)] = {"class_type": "LoadImage", "inputs": {"image": ref}}
+        g[str(n + 1)] = {"class_type": "ImageScaleToTotalPixels", "inputs": {
+            "image": [str(n), 0], "upscale_method": "lanczos", "megapixels": 1.0, "resolution_steps": 1}}
+        g[str(n + 2)] = {"class_type": "VAEEncode", "inputs": {"pixels": [str(n + 1), 0], "vae": ["3", 0]}}
+        g[str(n + 3)] = {"class_type": "ReferenceLatent", "inputs": {"conditioning": pos, "latent": [str(n + 2), 0]}}
+        g[str(n + 4)] = {"class_type": "ReferenceLatent", "inputs": {"conditioning": neg, "latent": [str(n + 2), 0]}}
+        pos, neg = [str(n + 3), 0], [str(n + 4), 0]
+    g.update({
+        "90": {"class_type": "EmptyFlux2LatentImage", "inputs": {"width": width, "height": height, "batch_size": 1}},
+        "91": {"class_type": "Flux2Scheduler", "inputs": {"steps": 4, "width": width, "height": height}},
+        "92": {"class_type": "CFGGuider", "inputs": {"model": ["1", 0], "positive": pos, "negative": neg, "cfg": 1}},
+        "93": {"class_type": "RandomNoise", "inputs": {"noise_seed": seed}},
+        "94": {"class_type": "KSamplerSelect", "inputs": {"sampler_name": "euler"}},
+        "95": {"class_type": "SamplerCustomAdvanced", "inputs": {"noise": ["93", 0], "guider": ["92", 0], "sampler": ["94", 0],
+                                                                 "sigmas": ["91", 0], "latent_image": ["90", 0]}},
+        "96": {"class_type": "VAEDecode", "inputs": {"samples": ["95", 0], "vae": ["3", 0]}},
+        "97": {"class_type": "SaveImage", "inputs": {"images": ["96", 0], "filename_prefix": prefix}},
+    })
+    return g

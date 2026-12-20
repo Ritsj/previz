@@ -26,6 +26,9 @@ def main():
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--variants", default=",".join(VARIANTS))
     p.add_argument("--name", help="run folder name (default: date_shot_seed)")
+    p = sub.add_parser("produce", help="run a production (productions/<name>/) through every step")
+    p.add_argument("name")
+    p.add_argument("--steps", default="all", help="comma list of: check,characters,greybox,boards,video,qc,cut")
     p = sub.add_parser("results", help="print a run's results")
     p.add_argument("run")
     p = sub.add_parser("status", help="job status for the dashboard")
@@ -50,6 +53,13 @@ def main():
         name = a.name or f"{time.strftime('%Y-%m-%d')}_{a.shot}_s{a.seed}"
         generate(RUNS / name, shots[a.shot], a.seed, variants)
         print(f"compare: {RUNS / name / 'compare.mp4'}")
+    elif a.cmd == "produce":
+        from .production import STEPS, produce
+        steps = STEPS if a.steps == "all" else tuple(x.strip() for x in a.steps.split(","))
+        if bad := set(steps) - set(STEPS):
+            raise SystemExit(f"unknown steps {bad}; choose from {STEPS}")
+        prod = produce(a.name, steps)
+        print(f"outputs: {prod.out}")
     elif a.cmd == "results":
         for r in read_jsonl(RUNS / a.run / "results.jsonl"):
             print(json.dumps(r))
