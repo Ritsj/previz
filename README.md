@@ -2,6 +2,32 @@
 
 Plan a shot as a **greybox** first, then let a **local video model follow it**.
 
+![The Last Room: six storyboard panels](docs/tavern-boards.jpg)
+
+*Storyboard for "The Last Room", a 23 s trailer made end to end with
+`previz produce`: script, characters, greybox, boards, video, QC and cut, on
+one 8 GB GPU.*
+
+## At a glance
+
+- **A production pipeline, not single clips.** Script → shot list → character
+  turnarounds → C++ greybox → storyboard → Wan VACE video → QC → cut. Every
+  step writes a file a person can review, and every step resumes where it
+  stopped.
+- **Measured.** The greybox guide raises motion match from 0.29 to 0.64 and
+  from 0.34 to 0.77 against prompt-only video ([RESULTS](RESULTS.md)).
+- **Quality gates with a local vision model** (qwen3-vl): storyboard panels and
+  clips are checked one visible detail at a time. Failed panels are redrawn,
+  failed clips are flagged. 4 of 6 clips pass, and both failures are real
+  errors.
+- **Models compared on the same inputs:** VACE 1.3B against 14B (GGUF). 14B
+  keeps the storyboard's light and set, takes 4.6× longer per clip, and passes
+  the same number of clips.
+- **Runs locally** on an RTX 3070 Ti (8 GB), shares the GPU with local LLMs
+  through a job scheduler and reports progress to a dashboard.
+
+## How it works
+
 The idea comes from Chase AI's
 [C++ Motion Guide](https://github.com/cth9191/cpp-motion-guide) (MIT): block
 camera moves and timing with simple 3D shapes in a tiny C++ renderer, check the
@@ -12,7 +38,7 @@ the guide actually helps:
 ```
 films/tavern/film.cpp ──► greybox (C++, CPU, seconds) ──► guide.mp4 + depth.mp4
                                                               │
-shots.yaml prompt ──────────────► Wan 2.1 VACE 1.3B (ComfyUI) ◄┘ depth as control video
+shots.yaml prompt ─────────► Wan 2.1 VACE 1.3B or 14B (ComfyUI) ◄┘ depth as control video
 reference prompt ─► Z-Image Turbo ─► ref.png ──────────┘        (optional look reference)
                                                               │
                          motion match: optical flow of the result vs the guide
@@ -44,7 +70,9 @@ previz status --json         # job status for a dashboard
 
 Needs: clang++, ffmpeg, a running ComfyUI with Wan 2.1 VACE 1.3B
 (`wan2.1_vace_1.3B_fp16`, `umt5_xxl_fp8_e4m3fn_scaled`, `wan_2.1_vae`) and, for
-reference stills, Z-Image Turbo GGUF. The engine is cloned into `vendor/` at a
+reference stills, Z-Image Turbo GGUF. `previz produce <name> --video-model 14b`
+uses VACE 14B instead (`Wan2.1_14B_VACE-Q4_K_S.gguf` via ComfyUI-GGUF; about
+4.6× slower on 8 GB, as most of it is offloaded to system RAM). The engine is cloned into `vendor/` at a
 pinned commit on first use.
 
 ## Productions: script to trailer
