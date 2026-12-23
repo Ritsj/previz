@@ -5,6 +5,10 @@ person, or drafted with an LLM and edited). Everything generated goes to
 runs/productions/<name>/; every step skips work whose output already exists,
 so a step can be redone by deleting its files.
 
+--video-model 14b writes to runs/productions/<name>-14b/ instead. It starts from
+copies of the default run's approved characters, greybox and boards, so the two
+video models get the same inputs and their QC can be compared side by side.
+
   check        shot list matches the greybox film; every shot fits one video clip
   characters   turnaround per character: front (Z-Image), then 3/4, side, back
                (FLUX.2 klein with the front as reference) -> sheet.jpg
@@ -18,6 +22,7 @@ so a step can be redone by deleting its files.
 import html
 import io
 import json
+import shutil
 import subprocess as sp
 import time
 from pathlib import Path
@@ -34,17 +39,28 @@ FPS = 16
 VIEWS = {"three-quarter": "three-quarter view, turned 45 degrees to her left",
          "side": "side profile view, facing left",
          "back": "back view, seen from directly behind"}
+# Which side of the image a character's left hip appears on, per view. Profile and
+# three-quarter views are left out: there the VLM can't place an item by side.
+LEFT_HIP_ON = {"front": "right", "back": "left"}
 MIN_MOTION = 0.5  # below this the clip does not follow the greybox (s04 Hood: 0.25)
 STEPS = ("check", "characters", "greybox", "boards", "video", "qc", "cut")
 
 
 class Production:
-    def __init__(self, name):
+    def __init__(self, name, video_model="1.3b"):
+        if video_model not in wan.VACE_MODELS:
+            raise SystemExit(f"unknown video model {video_model}; choose from {list(wan.VACE_MODELS)}")
         self.name = name
+        self.video_model = video_model
         self.src = ROOT / "productions" / name
         self.cfg = yaml.safe_load((self.src / "production.yaml").read_text())
-        self.out = ROOT / "runs" / "productions" / name
+        base = ROOT / "runs" / "productions" / name
+        self.out = base if video_model == "1.3b" else base.with_name(f"{name}-{video_model}")
         self.out.mkdir(parents=True, exist_ok=True)
+        if self.out != base:  # same approved inputs as the default run
+            for step in ("characters", "greybox", "boards"):
+                if (base / step).is_dir() and not (self.out / step).exists():
+                    shutil.copytree(base / step, self.out / step)
         self.exe, self.film = greybox.build(self.cfg["film"])
         self.shots = []
         for i, (spec, film_shot) in enumerate(zip(self.cfg["shots"], self.film["shots"]), 1):
@@ -162,6 +178,8 @@ class Production:
                                               1280, 720, prefix=f"previz/{self.name}"), "97", dst)
 
     def video(self, comfy, held):
+        if missing := wan.missing_files(self.video_model):
+            raise SystemExit(f"missing model files in ComfyUI/models: {missing}")
         timings = []
         for s in self.shots:
             dst = self.p("video", f"{s['id']}.mp4")
@@ -170,14 +188,15 @@ class Production:
             if held.revoked:
                 return False
             left = sum(not self.p("video", f"{x['id']}.mp4").exists() for x in self.shots)
-            per = sum(timings) / len(timings) if timings else 400
+            per = sum(timings) / len(timings) if timings else {"1.3b": 400}.get(self.video_model, 1800)
             jobs.update(activity=f"video {s['id']} {s['name']}", eta_min=round(left * per / 60))
             control = upload(self.p("greybox", f"{s['id']}-depth.mp4"), f"previz_{self.name}_{s['id']}_depth.mp4")
             ref = upload(self.p("boards", f"{s['id']}.png"), f"previz_{self.name}_{s['id']}_board.png")
             prompt = f"{self.cfg['style']} {s['prompt']} {self.look(s.get('characters', []))}"
             t0 = time.time()
             pngs = comfy.run(wan.vace(prompt, self.cfg["seed"], self.wan_frames(s), control=control,
-                                      reference=ref, prefix=f"previz/{self.name}/{s['id']}"), wan.OUT)
+                                      reference=ref, prefix=f"previz/{self.name}/{s['id']}",
+                                      model=self.video_model), wan.OUT)
             timings.append(time.time() - t0)
             save_mp4(pngs, dst)
             meta = self.p("video", "timings.json")
@@ -200,6 +219,22 @@ class Production:
             [image], f"Is there a person in the image with {t}? Judge only what is visible; "
                      f"pose, lighting and hood up or down do not matter.")}
                 for t in self.cfg["characters"][name].get("traits", [])]
+
+    def side_checks(self, image, name, view):
+        """For items with a fixed side (`sides` in production.yaml, the character's own
+        left or right hip), ask whether the item is on the image half where that hip shows
+        in this view. A mirrored back view keeps the item but swaps its side; the trait
+        checks can't see that. qwen3-vl places the satchel correctly on both halves of the
+        front and back views when asked about one half of the image at a time."""
+        if view not in LEFT_HIP_ON:
+            return []
+        out = []
+        for item, hip in self.cfg["characters"][name].get("sides", {}).items():
+            half = LEFT_HIP_ON[view] if hip == "left" else {"left": "right", "right": "left"}[LEFT_HIP_ON[view]]
+            out.append({"character": name, "trait": f"{item} on the {hip} hip", **judge.ask(
+                [image], f"Is {item} on the {half} half of the image, as the viewer sees it? "
+                         f"Judge only where the item itself is in the picture.")})
+        return out
 
     def board_gate(self, max_attempts=3):
         """Check every panel; move failures aside so the next boards() call redraws them
@@ -238,12 +273,15 @@ class Production:
         out = self.p("qc.json")
         report = json.loads(out.read_text()) if out.exists() else {"characters": {}, "shots": {}}
         for name in self.cfg["characters"]:
-            for view in VIEWS:
+            for view in ("front", *VIEWS):
                 key = f"{name}/{view}"
                 if key in report["characters"]:
                     continue
                 jobs.update(activity=f"qc character {key}")
-                checks = self.trait_checks(self.p("characters", name, f"{view}.png"), name)
+                img = self.p("characters", name, f"{view}.png")
+                checks = (self.trait_checks(img, name) if view != "front" else []) + self.side_checks(img, name, view)
+                if not checks:
+                    continue
                 report["characters"][key] = {
                     "answer": "yes" if all(c["answer"] == "yes" for c in checks) else "no",
                     "observation": "; ".join(f"{c['trait']}: {c['answer']}" for c in checks),
@@ -323,8 +361,9 @@ def _frame_rgb(path, index):
     return Image.fromarray(cv2.cvtColor(f, cv2.COLOR_BGR2RGB))
 
 
-def produce(name, steps=STEPS):
-    prod = Production(name)
+def produce(name, steps=STEPS, video_model="1.3b"):
+    prod = Production(name, video_model)
+    name = prod.out.name
     jobs.update(state="running", run=f"production {name}", activity="check", progress=0, eta_min=0)
     try:
         if "check" in steps:

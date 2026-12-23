@@ -1,4 +1,4 @@
-"""ComfyUI graphs: Wan 2.1 VACE 1.3B for video, Z-Image Turbo for reference stills.
+"""ComfyUI graphs: Wan 2.1 VACE (1.3B, or 14B as GGUF) for video, Z-Image Turbo for stills.
 
 VACE takes a control video (here the greybox depth pass) and an optional
 reference image, and writes a new video that follows the control's layout and
@@ -15,16 +15,25 @@ FILES = {
 NEGATIVE = ("blurry, low quality, jpeg artifacts, static, frozen, subtitles, watermark, text, "
             "deformed, extra limbs, flicker, cartoon, grey untextured shapes")
 OUT = "14"
+# VACE model per name: (loader node, file in diffusion_models/). 14B Q4_K_S is 10.6 GB,
+# more than the 8 GB card holds; ComfyUI keeps the rest in system RAM.
+VACE_MODELS = {
+    "1.3b": ("UNETLoader", "wan2.1_vace_1.3B_fp16.safetensors"),
+    "14b": ("UnetLoaderGGUF", "Wan2.1_14B_VACE-Q4_K_S.gguf"),
+}
 
 
-def missing_files():
-    return [f"{d}/{f}" for d, fs in FILES.items() for f in fs if not (COMFY_MODELS / d / f).is_file()]
+def missing_files(model="1.3b"):
+    files = {**FILES, "diffusion_models": [VACE_MODELS[model][1]]}
+    return [f"{d}/{f}" for d, fs in files.items() for f in fs if not (COMFY_MODELS / d / f).is_file()]
 
 
 def vace(prompt, seed, frames, width=848, height=480, control=None, reference=None,
-         strength=1.0, steps=20, cfg=6.0, prefix="previz/vace"):
+         strength=1.0, steps=20, cfg=6.0, prefix="previz/vace", model="1.3b"):
+    loader, unet = VACE_MODELS[model]
+    load = {"unet_name": unet} if loader == "UnetLoaderGGUF" else {"unet_name": unet, "weight_dtype": "default"}
     g = {
-        "1": {"class_type": "UNETLoader", "inputs": {"unet_name": FILES["diffusion_models"][0], "weight_dtype": "default"}},
+        "1": {"class_type": loader, "inputs": load},
         "2": {"class_type": "CLIPLoader", "inputs": {"clip_name": FILES["text_encoders"][0], "type": "wan"}},
         "3": {"class_type": "VAELoader", "inputs": {"vae_name": FILES["vae"][0]}},
         "4": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["2", 0], "text": prompt}},

@@ -29,6 +29,8 @@ def main():
     p = sub.add_parser("produce", help="run a production (productions/<name>/) through every step")
     p.add_argument("name")
     p.add_argument("--steps", default="all", help="comma list of: check,characters,greybox,boards,video,qc,cut")
+    p.add_argument("--video-model", default="1.3b", choices=["1.3b", "14b"],
+                   help="Wan VACE model; 14b writes to runs/productions/<name>-14b/")
     p = sub.add_parser("results", help="print a run's results")
     p.add_argument("run")
     p = sub.add_parser("status", help="job status for the dashboard")
@@ -58,7 +60,7 @@ def main():
         steps = STEPS if a.steps == "all" else tuple(x.strip() for x in a.steps.split(","))
         if bad := set(steps) - set(STEPS):
             raise SystemExit(f"unknown steps {bad}; choose from {STEPS}")
-        prod = produce(a.name, steps)
+        prod = produce(a.name, steps, a.video_model)
         print(f"outputs: {prod.out}")
     elif a.cmd == "results":
         for r in read_jsonl(RUNS / a.run / "results.jsonl"):
